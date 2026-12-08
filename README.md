@@ -44,3 +44,7 @@ The dataset captures what makes short-term rentals expensive in New York City, s
 - Domain: Hospitality and Real Estate Analytics
 
 This dataset is ideal for learners practicing geospatial visualization and tabular regression as well as practitioners demonstrating how strongly location drives pricing.
+
+## Live App
+
+[NYC Airbnb Prices (Streamlit)](https://nycairbnbprices-ythat8baubwgohpv7ze7xp.streamlit.app)
