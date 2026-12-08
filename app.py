@@ -3,6 +3,14 @@
 import pickle
 
 import pandas as pd
+import sklearn
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 import streamlit as st
 
 st.set_page_config(page_title="NYC Airbnb Prices", layout="wide")
@@ -15,8 +23,44 @@ def load_data() -> pd.DataFrame:
 
 @st.cache_resource
 def load_bundle() -> dict:
-    with open("airbnb_price_model.pkl", "rb") as f:
-        return pickle.load(f)
+    try:
+        with open("airbnb_price_model.pkl", "rb") as f:
+            b = pickle.load(f)
+        if b.get("sklearn_version") == sklearn.__version__:
+            return b
+    except Exception:
+        pass
+
+    df_local = pd.read_csv("cleaned_airbnb.csv")
+    feature_cols = [
+        "neighbourhood_group", "neighbourhood", "room_type",
+        "latitude", "longitude", "minimum_nights",
+        "number_of_reviews", "reviews_per_month",
+        "calculated_host_listings_count", "availability_365",
+    ]
+    model_df = df_local[df_local["price"] <= 1000].copy()
+    Xtrain, Xtest, ytrain, ytest = train_test_split(model_df[feature_cols], model_df["price"], test_size=0.3, random_state=42)
+    num_cols = Xtrain.select_dtypes(include=["number"]).columns.tolist()
+    cat_cols = Xtrain.select_dtypes(exclude=["number"]).columns.tolist()
+    pre = ColumnTransformer([
+        ("num", Pipeline([("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())]), num_cols),
+        ("cat", Pipeline([("imputer", SimpleImputer(strategy="most_frequent")), ("encoder", OneHotEncoder(handle_unknown="ignore", min_frequency=20, sparse_output=False))]), cat_cols),
+    ])
+    pipe = Pipeline([("preprocessor", pre), ("model", RandomForestRegressor(n_estimators=120, max_depth=14, random_state=42, n_jobs=-1))])
+    pipe.fit(Xtrain, ytrain)
+    ypred = pipe.predict(Xtest)
+    feat_names = pipe.named_steps["preprocessor"].get_feature_names_out()
+    top_drivers = (
+        pd.DataFrame({"feature": feat_names, "importance": pipe.named_steps["model"].feature_importances_})
+        .sort_values("importance", ascending=False).head(12).reset_index(drop=True)
+    )
+    return {
+        "pipeline": pipe,
+        "features": feature_cols,
+        "mae": round(float(mean_absolute_error(ytest, ypred)), 2),
+        "r2": round(float(r2_score(ytest, ypred)), 4),
+        "top_drivers": top_drivers.to_dict(orient="records"),
+    }
 
 
 df = load_data()
