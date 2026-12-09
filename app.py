@@ -1,4 +1,4 @@
-"""Streamlit explorer & price estimator for NYC Airbnb Open Data."""
+# Streamlit App
 
 import pickle
 
